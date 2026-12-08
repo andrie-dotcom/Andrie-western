@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Debu Gurun · Game Western by Andrie Create</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#8b3a1a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Debu Gurun">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Rye&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f1e3c4;--ink:#3a2412;--card:#e6d3a8;--acc:#8b3a1a;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b110a;--ink:#f0dcb4;--card:#2c1c10;--acc:#e0884a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1b110a;--ink:#f0dcb4;--card:#2c1c10;--acc:#e0884a;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:12px;min-height:100%}
+h1{font-family:Rye,Georgia,serif;font-weight:400;font-size:1.3rem;margin:4px 0 2px;text-align:center}
+small{opacity:.7}
+.stage{width:100%;max-width:900px;margin-top:8px}
+canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;border:4px solid var(--acc);border-radius:10px;cursor:crosshair;touch-action:none;background:#000}
+.bar{display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+button{font:inherit;font-weight:600;color:var(--ink);background:var(--card);border:2px solid var(--acc);border-radius:10px;padding:10px 18px;cursor:pointer}
+button:active{transform:scale(.97)}
+</style>
+</head>
+<body>
+<h1>Debu Gurun</h1>
+<small>Andrie Create · Game Western</small>
+<div class="stage">
+  <canvas id="c" width="800" height="450"></canvas>
+  <div class="bar"><button id="rl">🔄 Isi peluru (R)</button><button id="mu">🔊 Suara (M)</button></div>
+</div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),W=800,H=450;
+const slots=[{x:130,by:200,w:1},{x:400,by:200,w:1},{x:670,by:200,w:1},{x:200,by:330,k:'barrel'},{x:400,by:340,k:'crate'},{x:600,by:330,k:'barrel'}];
+let st='menu',score=0,lives=3,ammo=6,rel=0,combo=0,kills=0,spT=1,dmg=0,shake=0,t0=0,mute=false,holes=[],pops=[],AC;
+let best=0;try{best=+localStorage.getItem('dg-best')||0}catch(e){}
+const lvl=()=>1+Math.floor(kills/8);
+// ---- audio
+function tone(f,d,ty,v){if(mute||!AC)return;const o=AC.createOscillator(),g=AC.createGain();o.type=ty;o.frequency.value=f;g.gain.value=v;g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}
+function snd(k){if(mute)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)()}catch(e){return}
+ if(k==='shot'){const n=AC.createBufferSource(),b=AC.createBuffer(1,AC.sampleRate*.25,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);n.buffer=b;const g=AC.createGain();g.gain.value=.5;n.connect(g).connect(AC.destination);n.start();tone(90,.15,'sine',.5)}
+ else if(k==='click')tone(900,.04,'square',.1);else if(k==='hurt')tone(110,.35,'sawtooth',.3);
+ else if(k==='hit')tone(520,.12,'triangle',.3);else if(k==='rel'){tone(400,.05,'square',.1);setTimeout(()=>tone(600,.05,'square',.1),350)}}
+// ---- static background
+const bg=document.createElement('canvas');bg.width=W;bg.height=H;
+(function(){const c=bg.getContext('2d');
+ let g=c.createLinearGradient(0,0,0,270);g.addColorStop(0,'#e98f4a');g.addColorStop(1,'#f9dd9e');c.fillStyle=g;c.fillRect(0,0,W,H);
+ c.fillStyle='#fff3c4';c.beginPath();c.arc(680,55,34,0,7);c.fill();
+ c.fillStyle='#b85a2e';c.beginPath();c.moveTo(0,80);c.lineTo(70,40);c.lineTo(130,40);c.lineTo(190,80);c.fill();
+ c.fillStyle='#6b4226';c.fillRect(10,80,780,190);
+ for(let i=10;i<790;i+=26){c.fillStyle=i%52?'#5a361d':'#744a2b';c.fillRect(i,80,24,190)}
+ c.fillStyle='#3a2210';c.fillRect(0,70,800,14);
+ c.fillStyle='#8b5a2b';c.fillRect(300,20,200,48);c.strokeStyle='#2b1809';c.lineWidth=4;c.strokeRect(300,20,200,48);
+ c.fillStyle='#f3dca4';c.font='28px Rye,Georgia,serif';c.textAlign='center';c.fillText('SALOON',400,56);
+ for(const s of slots)if(s.w){c.fillStyle='#120b06';c.fillRect(s.x-52,s.by-110,104,110);c.strokeStyle='#2b1809';c.lineWidth=6;c.strokeRect(s.x-52,s.by-110,104,110)}
+ g=c.createLinearGradient(0,270,0,H);g.addColorStop(0,'#d9a45c');g.addColorStop(1,'#b87c3c');c.fillStyle=g;c.fillRect(0,270,W,H-270);
+ c.fillStyle='#3a2210';c.fillRect(0,270,W,8);
+ [[40,380],[760,390]].forEach(([a,b])=>{c.fillStyle='#3f7a3a';c.fillRect(a-8,b-70,16,70);c.fillRect(a-26,b-50,10,26);c.fillRect(a-26,b-30,22,8);c.fillRect(a+16,b-58,10,26);c.fillRect(a+4,b-36,22,8)});
+})();
+// ---- drawing
+function man(cx,b,bad){
+ x.fillStyle=bad?'#3b2a22':'#e8e2d0';x.fillRect(cx-20,b-60,40,60);
+ x.fillStyle=bad?'#b3261e':'#4f8a5b';if(bad)x.fillRect(cx-14,b-64,28,10);else x.fillRect(cx-20,b-38,40,38);
+ x.fillStyle='#e0b48a';x.beginPath();x.arc(cx,b-74,13,0,7);x.fill();
+ if(bad){x.fillStyle='#b3261e';x.fillRect(cx-13,b-73,26,9)}
+ x.fillStyle='#000';x.fillRect(cx-7,b-79,4,3);x.fillRect(cx+3,b-79,4,3);
+ x.fillStyle=bad?'#16100c':'#e6d196';x.fillRect(cx-27,b-88,54,6);x.fillRect(cx-14,b-104,28,18);
+ if(bad){x.fillStyle='#222';x.fillRect(cx+16,b-52,26,6);x.fillRect(cx+16,b-52,7,15)}
+}
+function cover(s){
+ if(s.w){x.fillStyle='#4a2c14';x.fillRect(s.x-60,s.by,120,12);x.fillStyle='#2b1809';x.fillRect(s.x-60,s.by+10,120,3);return}
+ if(s.k==='barrel'){x.fillStyle='#7a4a22';x.fillRect(s.x-38,s.by,76,86);x.fillStyle='#2b1809';x.fillRect(s.x-38,s.by+18,76,6);x.fillRect(s.x-38,s.by+60,76,6);x.fillStyle='#9a6330';x.fillRect(s.x-38,s.by,76,5)}
+ else{x.fillStyle='#a8763c';x.fillRect(s.x-48,s.by,96,80);x.strokeStyle='#5a3a18';x.lineWidth=5;x.strokeRect(s.x-48,s.by,96,80);x.beginPath();x.moveTo(s.x-48,s.by);x.lineTo(s.x+48,s.by+80);x.moveTo(s.x+48,s.by);x.lineTo(s.x-48,s.by+80);x.stroke()}
+}
+function bot(s){return s.by+(1-s.e.p)*105}
+function draw(){
+ x.save();if(shake>0){x.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake)}
+ x.drawImage(bg,0,0);
+ for(const s of slots){if(s.e){x.save();if(s.w){x.beginPath();x.rect(s.x-52,s.by-110,104,110);x.clip()}
+  x.globalAlpha=s.e.ph===3?.7:1;man(s.x,bot(s),s.e.bad);
+  if(s.e.bad&&s.e.ph===1&&s.e.t>s.e.hold-.3){x.globalAlpha=1;x.fillStyle='#ff2a1a';x.font='bold 30px sans-serif';x.textAlign='center';x.fillText('!',s.x,bot(s)-112)}
+  x.restore()}cover(s)}
+ for(const h of holes){x.fillStyle='rgba(20,10,5,'+h.a+')';x.beginPath();x.arc(h.x,h.y,4,0,7);x.fill()}
+ x.textAlign='center';x.font='bold 22px Rye,Georgia,serif';
+ for(const p of pops){x.fillStyle=p.c.replace('A',p.a);x.fillText(p.t,p.x,p.y)}
+ if(dmg>0){x.fillStyle='rgba(200,20,10,'+dmg*.6+')';x.fillRect(0,0,W,H)}
+ x.restore();hud();
+ if(st!=='play')overlay();
+}
+function hud(){x.textAlign='left';x.font='24px Rye,Georgia,serif';x.fillStyle='#fff3c4';x.strokeStyle='#2b1809';x.lineWidth=4;
+ const t='Skor '+score;x.strokeText(t,14,32);x.fillText(t,14,32);
+ x.textAlign='center';const b='Babak '+lvl()+(combo>1?'  ×'+combo:'');x.strokeText(b,W/2,32);x.fillText(b,W/2,32);
+ x.textAlign='right';for(let i=0;i<3;i++){x.fillStyle=i<lives?'#e53935':'#4a3a30';x.font='26px sans-serif';x.fillText('♥',W-14-i*30,32)}
+ for(let i=0;i<6;i++){x.fillStyle=i<ammo?'#f5c542':'#4a3a30';x.fillRect(14+i*16,H-40,9,26);x.fillStyle=i<ammo?'#b8741a':'#2e2420';x.fillRect(14+i*16,H-40,9,7)}
+ if(rel>0){x.textAlign='left';x.font='18px sans-serif';x.fillStyle='#fff3c4';x.fillText('Mengisi peluru…',120,H-20)}}
+function overlay(){x.fillStyle='rgba(20,10,4,.72)';x.fillRect(0,0,W,H);x.textAlign='center';x.fillStyle='#f3dca4';
+ if(st==='menu'){x.font='60px Rye,Georgia,serif';x.fillText('DEBU GURUN',W/2,120);x.font='18px sans-serif';
+  ['Tembak bandit berbandana merah sebelum mereka menembak!','Jangan tembak warga berbaju hijau.','6 peluru. Isi ulang dengan R atau tombol di bawah.'].forEach((l,i)=>x.fillText(l,W/2,180+i*28));
+  x.font='28px Rye,Georgia,serif';x.fillStyle='#ffcf5a';x.fillText('Ketuk untuk mulai',W/2,320);x.fillStyle='#c9ab74';x.font='16px sans-serif';x.fillText('Rekor: '+best+' · Andrie Create',W/2,360)}
+ else{x.font='54px Rye,Georgia,serif';x.fillText('KAMU TERTEMBAK',W/2,140);x.font='28px Rye,Georgia,serif';x.fillText('Skor '+score+'   Rekor '+best,W/2,210);
+  if(score>=best&&score>0){x.fillStyle='#ffcf5a';x.font='22px sans-serif';x.fillText('Rekor baru, Sheriff!',W/2,250)}
+  x.fillStyle='#ffcf5a';x.font='26px Rye,Georgia,serif';x.fillText('Ketuk untuk main lagi',W/2,320)}}
+// ---- logic
+function start(){st='play';score=0;lives=3;ammo=6;rel=0;combo=0;kills=0;spT=.8;holes=[];pops=[];slots.forEach(s=>s.e=null)}
+function hurt(){lives--;dmg=.5;combo=0;snd('hurt');if(lives<=0){st='over';if(score>best){best=score;try{localStorage.setItem('dg-best',best)}catch(e){}}}}
+function pop(t,px,py,c){pops.push({t,x:px,y:py,a:1,c})}
+function reload(){if(rel>0||ammo===6||st!=='play')return;rel=1;snd('rel')}
+function shoot(px,py){
+ if(rel>0)return;if(ammo<=0){snd('click');reload();return}
+ ammo--;snd('shot');shake=7;holes.push({x:px,y:py,a:.7});if(holes.length>14)holes.shift();
+ for(let i=slots.length-1;i>=0;i--){const s=slots[i],e=s.e;if(!e||e.ph>1||e.p<.35)continue;const b=bot(s);
+  if(Math.abs(px-s.x)<30&&py>b-106&&py<b&&(!s.w||py>s.by-110)){
+   if(e.bad){kills++;combo++;const p=100+Math.min(combo,8)*20;score+=p;snd('hit');pop('+'+p,s.x,b-110,'rgba(255,230,120,A)')}
+   else{pop('Warga!',s.x,b-110,'rgba(255,90,70,A)');hurt()}
+   e.ph=3;return}}
+ combo=0}
+function update(dt){
+ if(dmg>0)dmg=Math.max(0,dmg-dt*1.5);if(shake>0)shake=Math.max(0,shake-dt*40);
+ holes.forEach(h=>h.a-=dt*.1);holes=holes.filter(h=>h.a>0);
+ pops.forEach(p=>{p.y-=dt*40;p.a-=dt*.8});pops=pops.filter(p=>p.a>0);
+ if(st!=='play')return;
+ if(rel>0){rel-=dt;if(rel<=0){rel=0;ammo=6}}
+ spT-=dt;if(spT<=0){spT=Math.max(.35,1.2-lvl()*.09)+Math.random()*.5;
+  const free=slots.filter(s=>!s.e);if(free.length){const s=free[Math.random()*free.length|0];s.e={bad:Math.random()<.78,p:0,ph:0,t:0,hold:Math.max(.7,1.8-lvl()*.12)+Math.random()*.3}}}
+ for(const s of slots){const e=s.e;if(!e)continue;
+  if(e.ph===0){e.p+=dt*4.5;if(e.p>=1){e.p=1;e.ph=1}}
+  else if(e.ph===1){e.t+=dt;if(e.t>=e.hold){if(e.bad){hurt();pop('Ditembak!',s.x,bot(s)-110,'rgba(255,90,70,A)')}e.ph=2}}
+  else{e.p-=dt*(e.ph===3?3:4);if(e.p<=0)s.e=null}}}
+let last=0;function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;update(dt);draw();requestAnimationFrame(loop)}
+// ---- input
+cv.addEventListener('pointerdown',e=>{e.preventDefault();try{AC=AC||new(window.AudioContext||window.webkitAudioContext)()}catch(_){}
+ if(st!=='play'){if(performance.now()-t0>600)start();return}
+ const r=cv.getBoundingClientRect();shoot((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height)});
+document.getElementById('rl').onclick=reload;
+document.getElementById('mu').onclick=e=>{mute=!mute;e.target.textContent=mute?'🔇 Suara (M)':'🔊 Suara (M)'};
+addEventListener('keydown',e=>{if(e.key==='r'||e.key==='R')reload();if(e.key==='m'||e.key==='M')document.getElementById('mu').click()});
+setInterval(()=>{if(st==='over'&&!t0)t0=performance.now()},100);
+const _h=hurt;hurt=function(){_h();if(st==='over')t0=performance.now()};
+requestAnimationFrame(loop);
+</script>
+<script>
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+</script>
+</body>
+</html>
